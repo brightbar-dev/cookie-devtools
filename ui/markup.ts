@@ -40,6 +40,10 @@ export const APP_MARKUP = `
       <div id="chip-bar" class="chip-bar" role="group" data-i18n-aria-label="chipsLabel"></div>
       <div class="domain-info">
         <input type="checkbox" id="select-all" class="row-select" data-i18n-aria-label="selectAllLabel">
+        <select id="cookie-scope" class="scope-select" data-i18n-aria-label="cookieScopeLabel" data-i18n-title="cookieScopeTitle">
+          <option value="site" data-i18n="cookieScopeSite"></option>
+          <option value="all" data-i18n="cookieScopeAll"></option>
+        </select>
         <span id="domain-info" class="domain-name"></span>
         <span id="selection-info" class="selection-info" hidden>
           <span id="selection-count"></span>
@@ -86,6 +90,7 @@ export const APP_MARKUP = `
     <!-- Export Menu (hidden by default) -->
     <div id="export-menu" class="dropdown-menu export-menu" style="display:none;" role="menu">
       <p id="export-scope" class="menu-note"></p>
+      <p id="export-note" class="menu-note" data-i18n="exportAllSitesNote" hidden></p>
       <div id="export-rows"></div>
     </div>
 

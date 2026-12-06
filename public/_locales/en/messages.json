@@ -1805,5 +1805,32 @@
   },
   "shareImportDecrypted": {
     "message": "Decrypted. These cookies give access to the session they came from; check the list before importing."
+  },
+  "cookieScopeLabel": {
+    "message": "Cookies shown"
+  },
+  "cookieScopeTitle": {
+    "message": "Show the cookies for this site, or for every site in this browser"
+  },
+  "cookieScopeSite": {
+    "message": "This site"
+  },
+  "cookieScopeAll": {
+    "message": "All sites"
+  },
+  "deleteAllAllSitesTitle": {
+    "message": "Delete All works on one site. Select cookies to delete them, or switch to This site."
+  },
+  "emptyNoCookiesAllTitle": {
+    "message": "No cookies in this browser yet"
+  },
+  "emptyNoCookiesAllDetail": {
+    "message": "Cookies from every site you visit appear here as they are set."
+  },
+  "emptyNoMatchAllDetail": {
+    "message": "Nothing from any site matches the filter and chips you picked."
+  },
+  "exportAllSitesNote": {
+    "message": "Curl and Cookie header take one site, so they are offered for This site only."
   }
 }

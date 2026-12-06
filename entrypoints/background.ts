@@ -199,6 +199,24 @@ export default defineBackground(() => {
   }
 
   /**
+   * Every cookie in the browser, partitioned ones of every top-level site included. A bare getAll
+   * leaves partitioned cookies out: measured 2026-12-05 in Chrome for Testing (chromium-1248),
+   * getAll({}) returned only the plain cookie. partitionKey: {} returns every partition plus the plain ones.
+   */
+  async function getEverything(): Promise<CookieLike[]> {
+    if (partitionSupport !== false) {
+      try {
+        const cookies = await browser.cookies.getAll({ partitionKey: {} });
+        partitionSupport = true;
+        return cookies;
+      } catch {
+        partitionSupport = false;
+      }
+    }
+    return browser.cookies.getAll({});
+  }
+
+  /**
    * The cookies for a page: everything sent to its URL, partitioned or not, plus partitioned
    * cookies that embedded cross-site frames keep in this site's partition.
    */
@@ -226,7 +244,7 @@ export default defineBackground(() => {
   async function handleGetCookies(msg: Message) {
     await settingsReady;
     const url = msg.url as string | undefined;
-    const cookies = url ? await getCookiesForUrl(url) : await browser.cookies.getAll({});
+    const cookies = url ? await getCookiesForUrl(url) : await getEverything();
     let host = '';
     try {
       host = url ? new URL(url).hostname : '';
