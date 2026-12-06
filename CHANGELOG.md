@@ -2,6 +2,13 @@
 
 All notable changes to Cookie DevTools will be documented in this file.
 
+## [0.8.1](https://github.com/brightbar-dev/cookie-devtools/compare/cookie-devtools-v0.8.0...cookie-devtools-v0.8.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* Delete All keeps protected cookies and says how many it kept ([#54](https://github.com/brightbar-dev/cookie-devtools/issues/54)) ([5a81087](https://github.com/brightbar-dev/cookie-devtools/commit/5a81087514b7f18068ca0f2316756b1010f0a612))
+
 ## [0.8.0](https://github.com/brightbar-dev/cookie-devtools/compare/cookie-devtools-v0.7.1...cookie-devtools-v0.8.0) (2026-12-06)
 
 
