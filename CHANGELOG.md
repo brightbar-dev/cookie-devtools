@@ -2,6 +2,13 @@
 
 All notable changes to Cookie DevTools will be documented in this file.
 
+## [0.8.0](https://github.com/brightbar-dev/cookie-devtools/compare/cookie-devtools-v0.7.1...cookie-devtools-v0.8.0) (2026-12-06)
+
+
+### Features
+
+* All sites scope for the cookie list and export ([#52](https://github.com/brightbar-dev/cookie-devtools/issues/52)) ([04a4c4b](https://github.com/brightbar-dev/cookie-devtools/commit/04a4c4b5360c1c132164506a4e0cda06f87d9f6a))
+
 ## [0.7.1](https://github.com/brightbar-dev/cookie-devtools/compare/cookie-devtools-v0.7.0...cookie-devtools-v0.7.1) (2026-10-14)
 
 
