@@ -11,6 +11,7 @@ Cookie editor and cookie manager for developers: edit safely, import from other 
 - Faithful edits: host-only, partition, cookie store and exact expiry are kept unless you change them
 - Validation before you save: SameSite=None and partitioned cookies need Secure, `__Secure-`/`__Host-` prefix rules, forbidden characters, the 4096-byte size limit, 400-day expiry cap, and a confirmation when an expiry in the past would delete the cookie
 - Delete All asks first, with the count, and both single deletes and Delete All can be undone for 10 seconds
+- Delete All and deleting a selection keep protected cookies and say how many they kept; only deleting one cookie on purpose ends its protection
 - Visual attribute badges: Secure, HttpOnly, SameSite, Session, Partitioned
 - Sort by name, domain, expiry or size; filter chips for Secure, HttpOnly, Session, Partitioned and SameSite=None
 - Each row shows when the cookie expires ("3d", "Session") and its size; the list totals the site's cookie bytes and flags cookies near the 4096-byte limit

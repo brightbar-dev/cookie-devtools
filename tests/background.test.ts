@@ -327,6 +327,96 @@ describe('background: removeCookies', () => {
   });
 });
 
+describe('background: bulk delete keeps protected cookies', () => {
+  it('skips a protected cookie when keepProtected is set, reports it, and leaves the lock in place', async () => {
+    await start();
+    const plain = await seed({ name: 'plain' });
+    const locked = await seed({ name: 'locked', value: 'keep' });
+    const chipsLocked = await seed({ name: 'chips', partitionKey: { topLevelSite: 'https://example.com' } });
+    await send({ action: 'setProtect', cookie: locked, on: true });
+    await send({ action: 'setProtect', cookie: chipsLocked, on: true });
+    jar.calls.remove.length = 0;
+
+    const res = await send({ action: 'removeCookies', cookies: [plain, locked, chipsLocked], keepProtected: true });
+    await jar.settle();
+
+    expect(res.removed.map((c: CookieLike) => c.name)).toEqual(['plain']);
+    expect(res.kept.map((c: CookieLike) => c.name).sort()).toEqual(['chips', 'locked']);
+    expect(res.failed).toEqual([]);
+    // Never asked the browser to remove a protected cookie, so nothing was deleted and restored.
+    expect(jar.calls.remove.map((d) => d.name)).toEqual(['plain']);
+    expect(jar.all().map((c) => c.name).sort()).toEqual(['chips', 'locked']);
+    expect((await storedRules()).protect.map((r) => r.id).sort()).toEqual([cookieIdentity(locked!), cookieIdentity(chipsLocked!)].sort());
+  });
+
+  it('removes everything when nothing is protected, and reports nothing kept', async () => {
+    await start();
+    const a = await seed({ name: 'a' });
+    const b = await seed({ name: 'b' });
+
+    const res = await send({ action: 'removeCookies', cookies: [a, b], keepProtected: true });
+
+    expect(res.removed).toHaveLength(2);
+    expect(res.kept).toEqual([]);
+    expect(jar.all()).toEqual([]);
+  });
+
+  it('keeps every cookie when all are protected, with nothing to undo', async () => {
+    await start();
+    const c = await seed({ name: 'only' });
+    await send({ action: 'setProtect', cookie: c, on: true });
+
+    const res = await send({ action: 'removeCookies', cookies: [c], keepProtected: true });
+
+    expect(res).toEqual({ removed: [], failed: [], kept: [expect.objectContaining({ name: 'only' })] });
+    expect(jar.all()).toHaveLength(1);
+  });
+
+  it('leaves a single explicit delete of a protected cookie as it was: deleted, protection ended', async () => {
+    await start();
+    const c = await seed({ name: 'locked' });
+    await send({ action: 'setProtect', cookie: c, on: true });
+
+    const res = await send({ action: 'removeCookies', cookies: [c] });
+
+    expect(res.removed).toHaveLength(1);
+    expect(res.kept).toEqual([]);
+    expect((await storedRules()).protect).toEqual([]);
+  });
+
+  it('protection ends only on un-protect: after Delete All the cookie can still be un-protected, then deleted', async () => {
+    await start();
+    const c = await seed({ name: 'locked' });
+    await send({ action: 'setProtect', cookie: c, on: true });
+    await send({ action: 'removeCookies', cookies: [c], keepProtected: true });
+
+    await send({ action: 'setProtect', cookie: c, on: false });
+    const res = await send({ action: 'removeCookies', cookies: [c], keepProtected: true });
+
+    expect(res.removed).toHaveLength(1);
+    expect(res.kept).toEqual([]);
+    expect(jar.all()).toEqual([]);
+  });
+
+  it('a profile load that clears first leaves protected cookies, and keeps undo able to restore one the profile overwrote', async () => {
+    await start();
+    const locked = await seed({ name: 'locked', value: 'profile' });
+    await send({ action: 'saveProfile', name: 'Other', url: 'https://app.example.com/' });
+    await seed({ name: 'locked', value: 'mine' });
+    await seed({ name: 'extra' });
+    await send({ action: 'setProtect', cookie: { ...locked!, value: 'mine' }, on: true });
+
+    const loaded = await send({ action: 'loadProfile', name: 'Other', clearFirst: true });
+    await jar.settle();
+
+    expect(loaded.kept.map((c: CookieLike) => c.name)).toEqual(['locked']);
+    // Undo restores what was there: the plain cookie, and the protected one the profile overwrote.
+    expect(loaded.previous.map((c: CookieLike) => [c.name, c.value]).sort()).toEqual([['extra', 'v'], ['locked', 'mine']]);
+    expect((await storedRules()).protect.map((r) => r.id)).toEqual([cookieIdentity(locked!)]);
+    expect(jar.all().map((c) => c.name)).toEqual(['locked']);
+  });
+});
+
 describe('background: restore, import and profiles', () => {
   it('writes a snapshot back, skipping cookies that have expired since', async () => {
     await start();

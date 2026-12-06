@@ -78,6 +78,15 @@ export function findProtectRule(rules: Rules, cookie: CookieLike): ProtectRule |
   return rules.protect.find((r) => r.id === id);
 }
 
+/** Splits cookies for a bulk delete: protected ones stay, and protection ends only when the user un-protects. */
+export function splitProtected(rules: Rules, cookies: CookieLike[]): { deletable: CookieLike[]; kept: CookieLike[] } {
+  const protectedIds = new Set(rules.protect.map((r) => r.id));
+  const deletable: CookieLike[] = [];
+  const kept: CookieLike[] = [];
+  for (const cookie of cookies) (protectedIds.has(cookieIdentity(cookie)) ? kept : deletable).push(cookie);
+  return { deletable, kept };
+}
+
 export function findBlockRule(rules: Rules, cookie: Pick<CookieLike, 'name' | 'domain'>): BlockRule | undefined {
   const id = blockId(cookie.name, cookie.domain);
   return rules.block.find((r) => r.id === id);

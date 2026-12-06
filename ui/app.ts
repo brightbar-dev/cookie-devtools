@@ -658,19 +658,39 @@ async function deleteCookie(cookie: CookieLike) {
   void recordCookieWork();
 }
 
+/** Bulk deletes leave protected cookies in place; this is the toast that says how it went. */
+function bulkDeleteToast(res: RemoveResult, attempted: number) {
+  const kept = res.kept.length;
+  if (res.removed.length === 0 && res.failed.length === 0) {
+    if (kept) toast(t('toastNothingDeletedKept', kept));
+    return;
+  }
+  const parts = [res.failed.length
+    ? t('toastDeletedPartial', res.removed.length, attempted, res.failed.length)
+    : tp('toastDeletedCount', res.removed.length)];
+  if (kept) parts.push(t('toastKeptProtected', kept));
+  toast(parts.join(' · '), { actionLabel: t('actionUndo'), onAction: () => undoRemoval(res.removed) });
+}
+
 async function deleteSelected() {
-  const targets = allCookies.filter((c) => selected.has(cookieIdentity(c)));
-  if (targets.length === 0) return;
-  const n = targets.length;
-  const ok = await confirmDialog(tp('confirmDeleteSelected', n), t('confirmUndoDetail'), t('confirmDeleteCount', n));
+  const chosen = allCookies.filter((c) => selected.has(cookieIdentity(c)));
+  if (chosen.length === 0) return;
+  const keptCount = chosen.filter((c) => protectedIds.has(cookieIdentity(c))).length;
+  const n = chosen.length - keptCount;
+  if (n === 0) {
+    toast(t('toastNothingDeletedKept', keptCount));
+    return;
+  }
+  const ok = await confirmDialog(
+    keptCount ? tp('confirmDeleteSelectedExcept', n, keptCount) : tp('confirmDeleteSelected', n),
+    t('confirmUndoDetail'),
+    t('confirmDeleteCount', n),
+  );
   if (!ok) return;
-  const res = await send<RemoveResult>({ action: 'removeCookies', cookies: targets });
+  const res = await send<RemoveResult>({ action: 'removeCookies', cookies: chosen, keepProtected: true });
   selected.clear();
   await loadCookies();
-  const message = res.failed.length
-    ? t('toastDeletedPartial', res.removed.length, n, res.failed.length)
-    : tp('toastDeletedCount', res.removed.length);
-  toast(message, { actionLabel: t('actionUndo'), onAction: () => undoRemoval(res.removed) });
+  bulkDeleteToast(res, n);
   if (res.removed.length) void recordCookieWork();
 }
 
@@ -692,19 +712,21 @@ function setupActions() {
       return;
     }
     const snapshot = allCookies.slice();
-    const n = snapshot.length;
+    const keptCount = snapshot.filter((c) => protectedIds.has(cookieIdentity(c))).length;
+    const n = snapshot.length - keptCount;
+    if (n === 0) {
+      toast(t('toastNothingDeletedKept', keptCount));
+      return;
+    }
     const ok = await confirmDialog(
-      tp('confirmDeleteAll', n, currentDomain),
+      keptCount ? tp('confirmDeleteAllExcept', n, currentDomain, keptCount) : tp('confirmDeleteAll', n, currentDomain),
       t('confirmDeleteAllDetail'),
       t('confirmDeleteCount', n),
     );
     if (!ok) return;
-    const res = await send<RemoveResult>({ action: 'removeCookies', cookies: snapshot });
+    const res = await send<RemoveResult>({ action: 'removeCookies', cookies: snapshot, keepProtected: true });
     await loadCookies();
-    const message = res.failed.length
-      ? t('toastDeletedPartial', res.removed.length, n, res.failed.length)
-      : tp('toastDeletedCount', res.removed.length);
-    toast(message, { actionLabel: t('actionUndo'), onAction: () => undoRemoval(res.removed) });
+    bulkDeleteToast(res, n);
     if (res.removed.length) void recordCookieWork();
   });
 
@@ -1279,10 +1301,11 @@ async function loadProfiles() {
       }
       await loadCookies();
       void recordCookieWork();
-      toast(describeWrite(tp('writeLoaded', res.written.length, name), res), {
+      const loaded = describeWrite(tp('writeLoaded', res.written.length, name), res);
+      toast(res.kept.length ? `${loaded} · ${t('toastKeptProtected', res.kept.length)}` : loaded, {
         actionLabel: t('actionUndo'),
         onAction: async () => {
-          await send<RemoveResult>({ action: 'removeCookies', cookies: res.written });
+          await send<RemoveResult>({ action: 'removeCookies', cookies: res.written, keepProtected: true });
           const report = await send<WriteReport>({ action: 'restoreCookies', cookies: res.previous });
           await loadCookies();
           toast(describeWrite(tp('writeUndoneRestored', report.written.length), report), { error: report.failed.length > 0 });

@@ -11,6 +11,8 @@ export interface Failure {
 export interface RemoveResult {
   removed: CookieLike[];
   failed: Failure[];
+  /** Protected cookies a bulk delete (`keepProtected`) left in place. Empty for a single, explicit delete. */
+  kept: CookieLike[];
 }
 
 export interface WriteReport {
@@ -28,6 +30,8 @@ export interface UpdateResult {
 
 export interface LoadProfileResult extends WriteReport {
   previous: CookieLike[];
+  /** Protected cookies the load left in place instead of clearing. */
+  kept: CookieLike[];
   error?: string;
 }
 
