@@ -21,6 +21,8 @@ import {
 import type { Chip, SortKey } from '@/utils/list';
 import { EXPORT_FORMATS, exportFormatLabel, formatExport, exportFilename } from '@/utils/export';
 import type { ExportFormat } from '@/utils/export';
+import { scopeControls, exportHostFor, formatAllowedForScope } from '@/utils/scope';
+import type { CookieScope } from '@/utils/scope';
 import { parseTarget, noTargetReason, siteAccessPattern } from '@/utils/target';
 import type { BlockRule, ProtectRule } from '@/utils/rules';
 import type {
@@ -59,6 +61,8 @@ let currentDomain = '';
 let currentIsHttps = false;
 /** The user has limited this extension's site access in Chrome, and it does not include the current site. */
 let siteAccessWithheld = false;
+/** This site's cookies, or every site's. Not remembered: each time the panel opens it is the current site. */
+let cookieScope: CookieScope = 'site';
 let allCookies: CookieLike[] = [];
 let shownCookies: CookieLike[] = [];
 let protectedIds = new Set<string>();
@@ -103,7 +107,7 @@ export async function mountApp(root: HTMLElement, appHost: AppHost) {
   setupExportMenu();
   setupShareDialog({
     targets: exportTargets,
-    site: () => currentDomain,
+    site: () => exportHostFor(cookieScope, currentDomain),
     onShared: () => { void recordCookieWork(); },
   });
   setupMonitor();
@@ -157,16 +161,21 @@ async function refreshTarget(): Promise<boolean> {
 function setupLiveUpdates() {
   let refreshTimer: number | undefined;
   browser.cookies.onChanged.addListener((info) => {
-    if (!currentDomain || !domainMatchesSite(info.cookie.domain, currentDomain)) return;
-    const c = info.cookie;
-    liveEntries.unshift({
-      timestamp: Date.now(),
-      removed: info.removed,
-      cause: info.cause,
-      cookie: { name: c.name, value: c.value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite },
-    });
-    if (liveEntries.length > LIVE_MAX) liveEntries.length = LIVE_MAX;
-    if (isTabActive('monitor') && monitorView === 'live') renderMonitorLists();
+    // The live feed is this site's; the list also refreshes for other sites while it shows them all.
+    const onThisSite = !!currentDomain && domainMatchesSite(info.cookie.domain, currentDomain);
+    if (onThisSite) {
+      const c = info.cookie;
+      liveEntries.unshift({
+        timestamp: Date.now(),
+        removed: info.removed,
+        cause: info.cause,
+        cookie: { name: c.name, value: c.value, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite },
+      });
+      if (liveEntries.length > LIVE_MAX) liveEntries.length = LIVE_MAX;
+      if (isTabActive('monitor') && monitorView === 'live') renderMonitorLists();
+    } else if (cookieScope !== 'all') {
+      return;
+    }
     // Keep the list current while it is open; coalesce bursts.
     window.clearTimeout(refreshTimer);
     refreshTimer = window.setTimeout(() => { void loadCookies(); }, 300);
@@ -317,6 +326,15 @@ function setupSearch() {
 }
 
 function setupListControls() {
+  const scopeSelect = el<HTMLSelectElement>('cookie-scope');
+  scopeSelect.value = cookieScope;
+  scopeSelect.addEventListener('change', () => {
+    cookieScope = scopeSelect.value === 'all' ? 'all' : 'site';
+    // A selection belongs to the view it was made in; export takes it, so it does not carry across.
+    selected.clear();
+    void loadCookies();
+  });
+
   const sortSelect = el<HTMLSelectElement>('sort-key');
   sortSelect.value = sortKey;
   renderSortDirection();
@@ -389,14 +407,30 @@ function saveSort() {
   void browser.storage.local.set({ listSort: { key: sortKey, dir: sortDir } });
 }
 
+/** Each load gets a number; a response that arrives after a newer load started is dropped. */
+let loadSeq = 0;
+
 async function loadCookies() {
   const domainInfo = el('domain-info');
-  if (currentDomain) {
+  const seq = ++loadSeq;
+  if (cookieScope === 'all') {
+    // No URL: the background reads every cookie in the browser. Protect and Block rules are listed per
+    // site, so none is shown here; the lock badges still come from every protected identity.
+    domainInfo.textContent = '';
+    const response = await send<CookiesResult>({ action: 'getCookies' });
+    if (seq !== loadSeq) return;
+    siteAccessWithheld = false;
+    allCookies = response.cookies || [];
+    protectedIds = new Set(response.protectedIds || []);
+    protectedHere = [];
+    blockedHere = [];
+  } else if (currentDomain) {
     domainInfo.textContent = currentDomain;
     const [response, access] = await Promise.all([
       send<CookiesResult>({ action: 'getCookies', url: currentUrl }),
       hasSiteAccess(currentUrl),
     ]);
+    if (seq !== loadSeq) return;
     siteAccessWithheld = !access;
     allCookies = response.cookies || [];
     protectedIds = new Set(response.protectedIds || []);
@@ -410,9 +444,28 @@ async function loadCookies() {
     protectedHere = [];
     blockedHere = [];
   }
-  for (const id of ['btn-add', 'btn-export', 'btn-delete-all']) el<HTMLButtonElement>(id).disabled = !currentDomain || siteAccessWithheld;
+  applyScopeControls();
   renderCookies();
   renderRulesPill();
+}
+
+function applyScopeControls() {
+  const controls = scopeControls(cookieScope, { hasSite: !!currentDomain, withheld: siteAccessWithheld });
+  el<HTMLButtonElement>('btn-add').disabled = !controls.add;
+  el<HTMLButtonElement>('btn-export').disabled = !controls.export;
+  const deleteAll = el<HTMLButtonElement>('btn-delete-all');
+  deleteAll.disabled = !controls.deleteAll;
+  deleteAll.title = cookieScope === 'all' ? t('deleteAllAllSitesTitle') : t('deleteAllTitle');
+  applyExportFormats();
+}
+
+/** Curl and the Cookie header are for one site; across sites their rows are hidden and a note says why. */
+function applyExportFormats() {
+  el('export-rows').querySelectorAll<HTMLButtonElement>('button[data-format]').forEach((button) => {
+    const row = button.closest<HTMLElement>('.export-row');
+    if (row) row.hidden = !formatAllowedForScope(button.dataset.format as ExportFormat, cookieScope);
+  });
+  el('export-note').hidden = cookieScope !== 'all';
 }
 
 /** False only when Chrome says host access to this site is withheld; the browser then hides its cookies. */
@@ -560,6 +613,14 @@ function renderCookies() {
 }
 
 function emptyStateHtml(): string {
+  if (cookieScope === 'all') {
+    if (allCookies.length) {
+      return `<h3>${escapeHtml(t('emptyNoMatchTitle'))}</h3>
+        <p>${escapeHtml(t('emptyNoMatchAllDetail'))}</p>
+        <div class="empty-actions"><button type="button" class="action-btn" data-empty="clear-filters">${escapeHtml(t('emptyClearFilters'))}</button></div>`;
+    }
+    return `<h3>${escapeHtml(t('emptyNoCookiesAllTitle'))}</h3><p>${escapeHtml(t('emptyNoCookiesAllDetail'))}</p>`;
+  }
   if (!currentDomain) {
     const reason = noTargetReason(rawTargetUrl);
     return `<h3>${escapeHtml(reason.title)}</h3><p>${escapeHtml(reason.detail)}</p>`;
@@ -1015,11 +1076,12 @@ function setupExportMenu() {
       return;
     }
     const format = button.dataset.format as ExportFormat;
+    if (!formatAllowedForScope(format, cookieScope)) return;
     const info = EXPORT_FORMATS.find((f) => f.id === format)!;
     const { cookies } = exportTargets();
     const text = formatExport(format, cookies, currentUrl);
     if (button.dataset.action === 'download') {
-      downloadText(exportFilename(format, currentDomain, new Date()), text, info.mime);
+      downloadText(exportFilename(format, exportHostFor(cookieScope, currentDomain), new Date()), text, info.mime);
       toast(tp('toastDownloaded', cookies.length, exportFormatLabel(format)));
       void recordCookieWork();
     } else if (await copyText(text)) {

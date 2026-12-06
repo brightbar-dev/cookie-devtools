@@ -190,6 +190,31 @@ describe('background: getCookies', () => {
     expect(jar.calls.getAll).toEqual([{ url: 'https://app.example.com/' }]);
   });
 
+  it('without a URL, returns every site’s cookies and the protected identity of each (All sites)', async () => {
+    const lockedThere = protectRuleFor({ name: 'there', value: '1', domain: 'other.org', hostOnly: true, path: '/', secure: true, httpOnly: false }, 1);
+    await start({ storage: { rules: { protect: [lockedThere], block: [] } } });
+    await seed({ name: 'here' });
+    await jar.api.set({ url: 'https://other.org/', name: 'there', value: '1', secure: true });
+    // A partitioned cookie an embedded frame keeps under some other top-level site.
+    await jar.api.set({ url: 'https://widget.test/', name: 'embed', value: '1', secure: true, partitionKey: { topLevelSite: 'https://third.net' } });
+
+    const res = await send({ action: 'getCookies' });
+
+    expect(res.cookies.map((c: CookieLike) => c.name).sort()).toEqual(['embed', 'here', 'there']);
+    expect(res.protectedIds).toEqual([lockedThere.id]);
+  });
+
+  it('reads every cookie with a bare getAll where the browser has no partitionKey (Firefox, older Chrome)', async () => {
+    await start({ partitions: false });
+    await seed({ name: 'here' });
+    await jar.api.set({ url: 'https://other.org/', name: 'there', value: '1', secure: true });
+
+    const res = await send({ action: 'getCookies' });
+
+    expect(res.cookies.map((c: CookieLike) => c.name).sort()).toEqual(['here', 'there']);
+    expect(res.partitionSupport).toBe(false);
+  });
+
   it('reports only the rules that concern the page, and every protected identity', async () => {
     const here = protectRuleFor({ name: 'a', value: '1', domain: 'app.example.com', hostOnly: true, path: '/', secure: true, httpOnly: false }, 1);
     const there = protectRuleFor({ name: 'b', value: '1', domain: 'other.org', hostOnly: true, path: '/', secure: true, httpOnly: false }, 1);
