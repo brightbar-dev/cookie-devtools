@@ -1832,5 +1832,71 @@
   },
   "exportAllSitesNote": {
     "message": "Curl and Cookie header take one site, so they are offered for This site only."
+  },
+  "toastKeptProtected": {
+    "message": "kept $COUNT$ protected",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toastNothingDeletedKept": {
+    "message": "Nothing deleted · kept $COUNT$ protected",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "confirmDeleteAllExcept_one": {
+    "message": "Delete $COUNT$ cookie for $SITE$, keeping $KEPT$ protected?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "site": {
+        "content": "$2"
+      },
+      "kept": {
+        "content": "$3"
+      }
+    }
+  },
+  "confirmDeleteAllExcept_other": {
+    "message": "Delete $COUNT$ cookies for $SITE$, keeping $KEPT$ protected?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "site": {
+        "content": "$2"
+      },
+      "kept": {
+        "content": "$3"
+      }
+    }
+  },
+  "confirmDeleteSelectedExcept_one": {
+    "message": "Delete $COUNT$ selected cookie, keeping $KEPT$ protected?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "kept": {
+        "content": "$2"
+      }
+    }
+  },
+  "confirmDeleteSelectedExcept_other": {
+    "message": "Delete $COUNT$ selected cookies, keeping $KEPT$ protected?",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "kept": {
+        "content": "$2"
+      }
+    }
   }
 }

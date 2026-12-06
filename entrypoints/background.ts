@@ -13,7 +13,7 @@ import {
 import type { MonitorSettings } from '@/utils/monitor';
 import {
   EMPTY_RULES, normalizeRules, decideRuleAction, matchesLockedState, protectRuleFor, blockRuleFor,
-  withProtect, withoutProtect, withBlock, withoutBlock, blockRulesForHost, WriteGuard,
+  withProtect, withoutProtect, withBlock, withoutBlock, blockRulesForHost, splitProtected, WriteGuard,
 } from '@/utils/rules';
 import type { Rules } from '@/utils/rules';
 
@@ -308,7 +308,11 @@ export default defineBackground(() => {
 
   async function handleRemoveCookies(msg: Message) {
     await settingsReady;
-    const cookies = (msg.cookies as CookieLike[]) || [];
+    const requested = (msg.cookies as CookieLike[]) || [];
+    // A bulk delete (`keepProtected`) leaves protected cookies alone; a single, explicit delete does not.
+    const { deletable: cookies, kept } = msg.keepProtected === true
+      ? splitProtected(rules, requested)
+      : { deletable: requested, kept: [] as CookieLike[] };
     const removed: CookieLike[] = [];
     const failed: Failure[] = [];
     for (const cookie of cookies) {
@@ -326,7 +330,7 @@ export default defineBackground(() => {
     if (rules.protect.some((r) => removedIds.has(r.id))) {
       await saveRules({ ...rules, protect: rules.protect.filter((r) => !removedIds.has(r.id)) });
     }
-    return { removed, failed };
+    return { removed, failed, kept };
   }
 
   /** Write cookies exactly as given (a snapshot, a profile or an import), skipping any that have expired. */
@@ -432,13 +436,18 @@ export default defineBackground(() => {
 
     // What was there before, so the popup can undo the load.
     let previous: CookieLike[] = [];
+    let kept: CookieLike[] = [];
     if (clearFirst && profile.url) {
       const existing = await getCookiesForUrl(profile.url);
-      previous = (await handleRemoveCookies({ cookies: existing })).removed;
+      const cleared = await handleRemoveCookies({ cookies: existing, keepProtected: true });
+      kept = cleared.kept;
+      // A protected cookie the profile also holds is overwritten below, so undo needs its old state too.
+      const overwritten = new Set(profile.cookies.map((c) => cookieIdentity(c)));
+      previous = [...cleared.removed, ...kept.filter((c) => overwritten.has(cookieIdentity(c)))];
     }
 
     const report = await writeCookies(profile.cookies);
-    return { ...report, previous };
+    return { ...report, previous, kept };
   }
 
   async function handleDeleteProfile(msg: Message) {

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   EMPTY_RULES, blockId, protectRuleFor, blockRuleFor, normalizeRules, findProtectRule, findBlockRule,
   blockRulesForHost, withProtect, withoutProtect, withBlock, withoutBlock, matchesLockedState,
-  decideRuleAction, WriteGuard,
+  decideRuleAction, WriteGuard, splitProtected,
 } from '../utils/rules';
 import type { Rules } from '../utils/rules';
 import type { CookieLike } from '../utils/cookies';
@@ -30,6 +30,20 @@ describe('rule construction', () => {
     expect(rule).toEqual({ id: blockId('_ga', 'example.com'), name: '_ga', domain: 'example.com', createdAt: 1 });
     expect(findBlockRule({ ...EMPTY_RULES, block: [rule] }, { name: '_ga', domain: 'example.com' })).toBe(rule);
     expect(findBlockRule({ ...EMPTY_RULES, block: [rule] }, { name: '_gid', domain: 'example.com' })).toBeUndefined();
+  });
+
+  it('splits a bulk delete into what goes and the protected cookies that stay, by jar identity', () => {
+    const locked = cookie({ name: 'locked' });
+    const plain = cookie({ name: 'plain' });
+    const sameNameElsewhere = cookie({ name: 'locked', path: '/other' });
+    const partitioned = cookie({ name: 'locked', partitionKey: { topLevelSite: 'https://example.com' } });
+    const rules = withProtect(EMPTY_RULES, protectRuleFor(locked, 1));
+
+    const { deletable, kept } = splitProtected(rules, [locked, plain, sameNameElsewhere, partitioned]);
+
+    expect(kept).toEqual([locked]);
+    expect(deletable).toEqual([plain, sameNameElsewhere, partitioned]);
+    expect(splitProtected(EMPTY_RULES, [locked])).toEqual({ deletable: [locked], kept: [] });
   });
 
   it('adds, replaces and removes rules without mutating', () => {
