@@ -10,7 +10,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const server = http.createServer((q, r) => { r.end('ok'); }).listen(8123);
 const URL_ = 'http://localhost:8123/';
 const ctx = await chromium.launchPersistentContext('/tmp/e2e-profile-' + Date.now(), {
-  headless: true, channel: 'chromium', args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  headless: true, ...(process.env.CFT_EXE ? { executablePath: process.env.CFT_EXE } : { channel: 'chromium' }), args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
 });
 let sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker');
 const id = new URL(sw.url()).host;
